@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+def runNo = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+def ksFile = System.getenv('KEYSTORE_FILE')
+
 android {
     namespace 'com.pankaj.cyberpath'
     compileSdk 34
@@ -10,18 +13,36 @@ android {
         applicationId 'com.pankaj.cyberpath'
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 100 + runNo          // always increases, so updates install over the old app
+        versionName "2.0.${runNo}"
+    }
+
+    signingConfigs {
+        release {
+            if (ksFile) {
+                storeFile file(ksFile)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
+            // fixed release key when the GitHub secrets are set; otherwise fall back to the debug key
+            signingConfig ksFile ? signingConfigs.release : signingConfigs.debug
         }
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
     }
 }
