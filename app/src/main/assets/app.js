@@ -2,7 +2,7 @@
 const app=document.getElementById('app'),root=document.documentElement;
 const A=window.Android||null; // native bridge inside the APK
 const KEY='cyberpath-v2';
-const DEF={done:{},quiz:{},sk:{},act:{},labs:{},bm:{},notes:{},place:null,unlock:0,final:0,cert:null,seen:{},set:{theme:'system',size:'m',goal:2,timer:false,rem:'',name:''}};
+const DEF={fc:{},comic:{},done:{},quiz:{},sk:{},act:{},labs:{},bm:{},notes:{},place:null,unlock:0,final:0,cert:null,seen:{},set:{theme:'system',size:'m',goal:2,timer:false,rem:'',name:''}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const o=JSON.parse(localStorage.getItem(KEY));if(o){S=Object.assign(S,o);S.set=Object.assign({},DEF.set,o.set||{})}else{const v1=JSON.parse(localStorage.getItem('cyberpath-v1'));if(v1&&v1.quiz)S.quiz=v1.quiz}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -39,7 +39,9 @@ const BADGES=[
 {e:'🧪',n:'Lab rat (all labs)',ok:()=>labCount()>=LABS.length},
 {e:'📝',n:'Note taker',ok:()=>Object.values(S.notes).some(n=>n&&n.trim())},
 {e:'📚',n:'All lessons read',ok:()=>Object.keys(S.done).length>=totalL},
-{e:'🏆',n:'CyberPath graduate',ok:()=>(S.final||0)>=80}];
+{e:'🏆',n:'CyberPath graduate',ok:()=>(S.final||0)>=80},
+{e:'💬',n:'Comic fan (all 5)',ok:()=>Object.keys(S.comic||{}).length>=5},
+{e:'🃏',n:'Flashcard master (50)',ok:()=>Object.values(S.fc||{}).filter(b=>b>=3).length>=50}];
 
 /* ---------- ui helpers ---------- */
 function applyPrefs(){
@@ -106,7 +108,10 @@ function learn(){
  <div class="grid">
  <button class="card${all?' hl':''}" data-go="#final"><span class="e">${all?'🏆':'🔒'}</span><h3>Final exam</h3><small class="mute">${(S.final||0)>=80?'Passed with '+S.final+'% 🎉':all?'25 mixed questions, pass at 80% to earn your certificate':'Unlocks when all 5 levels are certified'}</small></button>
  <button class="card" data-go="#career"><span class="e">🚀</span><h3>Career hub</h3><small class="mute">Roles, certification roadmap, interview prep, portfolio</small></button>
- <button class="card" data-go="#glossary"><span class="e">📖</span><h3>Glossary</h3><small class="mute">${GLOSSARY.length} key terms explained simply</small></button></div>
+ <button class="card" data-go="#glossary"><span class="e">📖</span><h3>Glossary</h3><small class="mute">${GLOSSARY.length} key terms explained simply</small></button>
+ <button class="card" data-go="#comics"><span class="e">💬</span><h3>Comic library</h3><small class="mute">${Object.keys(S.comic||{}).length}/5 stories read</small></button>
+ <button class="card" data-go="#cards-g"><span class="e">🃏</span><h3>Glossary flashcards</h3><small class="mute">${GLOSSARY.length} terms to master</small></button></div>
+ <p class="mute" style="margin-top:14px">🧠 Mind maps, ✏️ sketch notes, 🃏 flashcards and 💬 comics are inside every level.</p>
  </div></section>`;
 }
 function level(i){
@@ -115,6 +120,7 @@ function level(i){
  <div class="lhead"><span class="big">${l.emoji}</span><div><small class="mute">Level ${i+1} of 5 · ${l.tag}</small><h1>${l.name}</h1><p class="mute" style="margin:4px 0 0">${l.desc}</p></div></div>
  <div class="bar l" style="margin-top:16px"><i style="width:${lvPct(i)}%"></i></div>
  ${u?'':`<div class="qbox"><div><h3>🔒 This level is locked</h3><p style="margin:4px 0 0">Pass the ${LV[i-1].name} quiz, take the placement test, or test out now.</p></div></div>`}
+ ${toolsHtml(i)}<div class="sec"><h2>📖 Lessons</h2></div>
  <div class="grid">${l.lessons.map((s,j)=>{const d=S.done[i+'-'+j];return `<button class="card${d?' done':''}" data-go="#lesson-${i}-${j}" ${u?'':'disabled'} style="animation-delay:${j*.04}s"><span class="e">${s.e}${S.bm[i+'-'+j]?' ⭐':''}</span><h3>${s.t}</h3><small class="mute">⏱️ ${s.m} min · <span class="st">${d?'✅ Completed':'Not started'}</span></small></button>`}).join('')}</div>
  <div class="qbox"><div><h3>📝 ${l.name} quiz · 10 questions</h3><p style="margin:4px 0 0">${S.quiz[i]!=null?'Best score: '+S.quiz[i]+'% '+(passed(i)?'✅':'· need 70%'):'Score 70% to get certified and unlock the next level.'}${S.set.timer?' ⏱️ Timer on.':''}</p></div>
  <button class="btn" data-go="#quiz-${i}">${u?'Start quiz':'Test out 🚀'}</button></div></div></section>`;
@@ -356,12 +362,89 @@ function prefs(){
  $('#rst').onclick=()=>modal('<span class="em">🧹</span><h2>Reset everything?</h2><p class="mute">Lessons, scores, labs, notes, badges and streak will be cleared.</p><div class="nav2"><button class="btn ghost" data-close="no">Cancel</button><button class="btn" data-close="yes">Reset</button></div>',v=>{if(v==='yes'){const keep=S.set;S=JSON.parse(JSON.stringify(DEF));S.set=keep;save();head();go('#home');toast('Progress reset')}});
 }
 
+/* ---------- study tools: mind map, sketch notes, flashcards, comics ---------- */
+const HUES=[168,8,42,210,280,330,95,190,25,250,140,300,60];
+function mindmap(i){
+ const l=LV[i];
+ app.innerHTML=`<section class="band"><div class="narrow">${backBtn('#level-'+i,l.emoji+' '+l.name)}
+ <h1>🧠 Mind map</h1><p class="mute">The whole ${l.name} level on one page. Tap a branch to open its key ideas; tap ▶ to go to the lesson.</p>
+ <div class="mm"><div class="mmc"><span>${l.emoji}</span><b>${l.name}</b><small>${l.tag}</small></div>
+ <div class="mms">${l.lessons.map((s,j)=>`<div class="mmi ${j%2?'R':'L'}" style="--h:${HUES[j%HUES.length]};animation-delay:${.15+j*.07}s"><button class="mmn" data-j="${j}"><span class="mme">${s.e}</span>${s.t}</button>
+ <div class="mmk" id="mk${j}">${s.k.map(k=>`<span class="mmp">${strip(k).split(/[:;]/)[0].slice(0,70)}</span>`).join('')}${unlocked(i)?`<button class="mmgo" data-go="#lesson-${i}-${j}">▶ Open lesson</button>`:''}</div></div>`).join('')}</div>
+ <div class="mmc end">🏁 Quiz: 10 questions · pass 70%</div></div>
+ <div class="nav2"><button class="btn ghost" data-go="#sketch-${i}">✏️ Sketch notes</button><button class="btn" data-go="#cards-${i}">🃏 Flashcards</button></div></div></section>`;
+ app.querySelector('.mms').onclick=e=>{const b=e.target.closest('.mmn');if(!b)return;const k=$('#mk'+b.dataset.j);const open=k.classList.toggle('on');b.classList.toggle('on',open)};
+}
+function sketch(i){
+ const l=LV[i],sk=SKETCH[i]||[],tilt=[-1.6,1.2,-.8,1.7,-1.3,.9];
+ app.innerHTML=`<section class="band"><div class="narrow">${backBtn('#level-'+i,l.emoji+' '+l.name)}
+ <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter></svg>
+ <div class="paper"><div class="ptitle"><span class="pem">${l.emoji}</span><h1><mark>Sketch notes</mark></h1><p>Level ${i+1} · ${l.name} ✏️</p></div>
+ <div class="skg">${l.lessons.map((s,j)=>`<div class="sk" style="--r:${tilt[j%tilt.length]}deg;--hl:${['#fff176','#ffab91','#a5d6a7','#90caf9','#ce93d8'][j%5]};animation-delay:${j*.06}s"><span class="skb"></span><span class="skn">${j+1}</span><div class="ske">${s.e}</div><h3><span>${s.t}</span></h3><p>${sk[j]||strip(s.k[0])}</p><svg class="skl" viewBox="0 0 120 10" preserveAspectRatio="none"><path d="M2 6 Q 30 1 60 6 T 118 5" fill="none" stroke="#2d3a38" stroke-width="2" stroke-linecap="round"/></svg></div>`).join('')}</div>
+ ${l.lessons.some(s=>s.d)?`<div class="psec"><h3><mark>Doodle diagrams</mark> 🖍️</h3>${l.lessons.filter(s=>s.d&&DIAG[s.d]).map(s=>`<div class="pdi"><b>${s.e} ${s.t}</b>${DIAG[s.d]}</div>`).join('')}</div>`:''}
+ <p class="pfoot">✍️ Tip: redraw this page by hand on paper. Drawing it yourself doubles what you remember!</p></div>
+ <div class="nav2"><button class="btn ghost" data-go="#mind-${i}">🧠 Mind map</button><button class="btn" data-go="#comic-${i}">💬 Read the comic</button></div></div></section>`;
+}
+function deckOf(d){return d==='g'?{name:'Glossary',emoji:'📖',back:'#learn',cards:GLOSSARY.map((g,k)=>({id:'G'+k,f:g[0],b:g[1]}))}:{name:LV[d].name,emoji:LV[d].emoji,back:'#level-'+d,cards:LV[d].bank.map((q,k)=>({id:'L'+d+'-'+k,f:q.q,b:q.o[q.a],x:q.x}))}}
+function cards(d){
+ const D=deckOf(d);S.fc=S.fc||{};
+ const box=c=>S.fc[c.id]||0,mastered=()=>D.cards.filter(c=>box(c)>=3).length;
+ const round=shuffle(D.cards).sort((a,b)=>box(a)-box(b)).slice(0,10);let n=0,got=0;
+ const show=()=>{const c=round[n];
+  app.innerHTML=`<section class="band"><div class="narrow">${backBtn(D.back,D.emoji+' '+D.name)}
+  <h1>🃏 Flashcards</h1><div class="qprog"><span>${D.emoji} ${D.name} deck · card ${n+1} of ${round.length}</span><span>⭐ Mastered ${mastered()}/${D.cards.length}</span></div>
+  <div class="qbar"><i style="width:${n/round.length*100}%"></i></div>
+  <div class="fc" id="fc" tabindex="0" role="button" aria-label="Flip card"><div class="fci"><div class="fcf"><small>${['🆕 New','🔁 Learning','👍 Familiar','⭐ Mastered'][Math.min(box(c),3)]}</small><p>${c.f}</p><small class="mute">👆 Tap to flip</small></div>
+  <div class="fcb"><small>Answer</small><p><b>${c.b}</b></p>${c.x?`<small>${c.x}</small>`:''}</div></div></div>
+  <div class="nav2" style="justify-content:center"><button class="btn ghost" id="ag" disabled>😅 Again</button><button class="btn teal" id="ok" disabled>😊 Got it</button></div>
+  <p class="mute" style="text-align:center"><small>Swipe ⬅️ again · ➡️ got it after flipping</small></p></div></section>`;
+  const fc=$('#fc');let flipped=false,x0=null;
+  const flip=()=>{flipped=!flipped;fc.classList.toggle('flip',flipped);$('#ag').disabled=$('#ok').disabled=false};
+  const next=ok=>{if(!flipped)return;S.fc[c.id]=ok?Math.min(box(c)+1,3):0;if(ok)got++;save();fc.classList.add(ok?'outR':'outL');setTimeout(()=>{n++;n<round.length?show():end()},280)};
+  fc.onclick=flip;fc.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();flip()}};
+  fc.addEventListener('touchstart',e=>{x0=e.touches[0].clientX},{passive:true});
+  fc.addEventListener('touchend',e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>60&&flipped){e.preventDefault();next(dx>0)}});
+  $('#ag').onclick=()=>next(false);$('#ok').onclick=()=>next(true);
+ };
+ const end=()=>{activity();head();checkBadges();
+  app.innerHTML=`<section class="band"><div class="narrow result">${backBtn(D.back,D.emoji+' '+D.name)}<span class="em">${got===round.length?'🌟':'🃏'}</span><div class="score">${got}/${round.length}</div><h2>${got===round.length?'Perfect round!':'Round complete'}</h2>
+  <p class="mute">⭐ ${mastered()} of ${D.cards.length} cards mastered (got right 3 times in a row). Cards you miss come back first.</p>
+  <div class="nav2" style="justify-content:center"><button class="btn" id="again">🔁 Next round</button><button class="btn ghost" data-go="${D.back}">Done</button></div></div></section>`;
+  if(got===round.length)confetti(30);$('#again').onclick=()=>cards(d)};
+ show();
+}
+function comic(i){
+ const C=COMICS[i],l=LV[i];S.comic=S.comic||{};
+ const bubble=(w,t,side)=>{const c=CAST[w];return `<div class="cl ${side}${w==='h'?' evil':''}${w==='a'?' alarm':''}"><span class="cav"><span>${c[0]}</span><small>${c[1]}</small></span><span class="cb">${t}</span></div>`};
+ app.innerHTML=`<section class="band"><div class="narrow">${backBtn('#level-'+i,l.emoji+' '+l.name)}
+ <div class="ctitle"><span>${C.e}</span><h1>${C.t}</h1><p class="mute">A ${l.name} comic · starring 🧑‍💻 Rohan, 🦸‍♀️ Cyra and 🦹 Hex</p></div>
+ <div class="strip">${C.p.map((p,k)=>`<div class="pn" style="--pb:${p.bg}"><span class="pnum">${k+1}</span><span class="pscene">${p.s}</span>${p.cap?`<div class="pcap">${p.cap}</div>`:''}${p.l.map((x,m)=>bubble(x[0],x[1],m%2?'R':'L')).join('')}</div>`).join('')}
+ <div class="pn theend" id="cend"><b>✨ THE END ✨</b></div></div>
+ <div class="nav2">${COMICS[i+1]?`<button class="btn ghost" data-go="#comic-${i+1}">Next comic ▶</button>`:'<button class="btn ghost" data-go="#comics">📚 All comics</button>'}<button class="btn" data-go="#level-${i}">📚 Study the lessons</button></div></div></section>`;
+ const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');if(e.target.id==='cend'&&!S.comic[i]){S.comic[i]=1;activity();head();toast('💬 Comic read!');checkBadges()}}}),{threshold:.35});
+ app.querySelectorAll('.pn').forEach(p=>io.observe(p));
+}
+function comics(){
+ app.innerHTML=`<section class="band"><div class="wrap">${backBtn('#learn','Learn')}<h1>💬 Comic library</h1><p class="mute">Five short stories, one per level, starring 🧑‍💻 Rohan the learner, 🦸‍♀️ Cyra the mentor and 🦹 Hex the hacker.</p>
+ <div class="grid">${COMICS.map((c,i)=>`<button class="card${(S.comic||{})[i]?' done':''}" data-go="#comic-${i}" style="animation-delay:${i*.06}s"><span class="e">${c.e}</span><h3>${c.t}</h3><small class="mute">${LV[i].emoji} ${LV[i].name} · 6 panels</small><small class="st">${(S.comic||{})[i]?'✅ Read':'▶ Read now'}</small></button>`).join('')}</div></div></section>`;
+}
+const toolsHtml=i=>{const D=deckOf(i),m=D.cards.filter(c=>((S.fc||{})[c.id]||0)>=3).length;return `<div class="sec"><h2>🎨 Study tools</h2></div><div class="grid tools">
+ <button class="card" data-go="#mind-${i}"><span class="e">🧠</span><h3>Mind map</h3><small class="mute">All ${LV[i].lessons.length} topics on one page</small></button>
+ <button class="card" data-go="#sketch-${i}"><span class="e">✏️</span><h3>Sketch notes</h3><small class="mute">Hand-drawn style one-page summary</small></button>
+ <button class="card" data-go="#cards-${i}"><span class="e">🃏</span><h3>Flashcards</h3><small class="mute">⭐ ${m}/${D.cards.length} mastered</small></button>
+ <button class="card${(S.comic||{})[i]?' done':''}" data-go="#comic-${i}"><span class="e">💬</span><h3>Comic: ${COMICS[i].t}</h3><small class="mute">${(S.comic||{})[i]?'✅ Read':'6-panel story'}</small></button></div>`};
+
 /* ---------- router ---------- */
 function go(h){if(location.hash===h)route();else location.hash=h}
 function route(){
  const h=location.hash.slice(1)||'home',p=h.split('-');head();applyPrefs();
- const tab={home:'home',learn:'learn',level:'learn',lesson:'learn',quiz:'learn',placement:'learn',final:'learn',career:'learn',glossary:'learn',labs:'labs',lab:'labs',search:'search',me:'me',prefs:'me',cert:'me'}[p[0]]||'home';setTab(tab);
- if(p[0]==='level'&&LV[+p[1]])level(+p[1]);
+ const tab={home:'home',learn:'learn',level:'learn',lesson:'learn',quiz:'learn',placement:'learn',final:'learn',career:'learn',glossary:'learn',mind:'learn',sketch:'learn',cards:'learn',comic:'learn',comics:'learn',labs:'labs',lab:'labs',search:'search',me:'me',prefs:'me',cert:'me'}[p[0]]||'home';setTab(tab);
+ if(p[0]==='mind'&&LV[+p[1]])mindmap(+p[1]);
+ else if(p[0]==='sketch'&&LV[+p[1]])sketch(+p[1]);
+ else if(p[0]==='cards'&&(p[1]==='g'||LV[+p[1]]))cards(p[1]==='g'?'g':+p[1]);
+ else if(p[0]==='comic'&&COMICS[+p[1]])comic(+p[1]);
+ else if(p[0]==='comics')comics();
+ else if(p[0]==='level'&&LV[+p[1]])level(+p[1]);
  else if(p[0]==='lesson'&&LV[+p[1]])lesson(+p[1],+p[2]);
  else if(p[0]==='quiz'&&LV[+p[1]])levelQuiz(+p[1]);
  else if(p[0]==='lab'){({phish:labPhish,term:labTerm,pass:labPass,crypto:labCrypto}[p[1]]||labs)()}
